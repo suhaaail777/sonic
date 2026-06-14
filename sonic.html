@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Sonic 3D Runner</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; overflow:hidden; background:#000; }
+#gameCanvas { display:block; width:100vw; height:100vh; touch-action:none; }
+
+/* HUD */
+#hud {
+  position:fixed; top:0; left:0; right:0;
+  display:flex; justify-content:space-between; align-items:flex-start;
+  padding:14px 18px; z-index:20; pointer-events:none;
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
+.hud-block {
+  background: linear-gradient(135deg, rgba(0,8,32,0.85), rgba(0,20,60,0.7));
+  border: 1px solid rgba(30,198,255,0.25);
+  border-radius: 12px;
+  padding: 8px 16px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07);
+  text-align: center;
+  min-width: 80px;
+}
+.hud-label {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  color: #1ec6ff;
+  letter-spacing: 1px;
+  margin-bottom: 4px;
+}
+.hud-value {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 18px;
+  color: #ffe600;
+  text-shadow: 0 0 12px rgba(255,230,0,0.8);
+}
+
+/* Overlay */
+#overlay {
+  position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+  z-index:30; background: rgba(0,0,20,0.6); backdrop-filter: blur(4px);
+}
+.menu-card {
+  width: min(500px, 90vw);
+  background: linear-gradient(160deg, rgba(0,10,40,0.95), rgba(0,5,25,0.98));
+  border: 1px solid rgba(30,198,255,0.3);
+  border-radius: 20px;
+  padding: 36px 28px;
+  text-align: center;
+  box-shadow: 0 0 80px rgba(30,198,255,0.15), 0 30px 80px rgba(0,0,0,0.8);
+}
+.menu-title {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 42px;
+  color: #1ec6ff;
+  text-shadow: 0 0 30px #1ec6ff, 0 0 60px rgba(30,198,255,0.5);
+  margin-bottom: 4px;
+  letter-spacing: 4px;
+}
+.menu-sub {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 11px;
+  color: #ffe600;
+  text-shadow: 0 0 12px #ffe600;
+  margin-bottom: 28px;
+  letter-spacing: 2px;
+}
+.menu-score {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 14px;
+  color: #fff;
+  margin-bottom: 24px;
+  line-height: 1.8;
+}
+#startBtn {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 13px;
+  background: linear-gradient(135deg, #1ec6ff, #0088cc);
+  color: #000;
+  border: none;
+  border-radius: 50px;
+  padding: 16px 44px;
+  cursor: pointer;
+  box-shadow: 0 8px 30px rgba(30,198,255,0.4), 0 0 0 2px rgba(30,198,255,0.2);
+  transition: transform 0.12s, box-shadow 0.12s;
+  letter-spacing: 1px;
+}
+#startBtn:hover { transform: translateY(-3px); box-shadow: 0 14px 40px rgba(30,198,255,0.5); }
+.menu-controls {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  color: rgba(255,255,255,0.5);
+  margin-top: 22px;
+  line-height: 2.2;
+  letter-spacing: 0.5px;
+}
+
+/* Ring flash */
+#ring-flash {
+  position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-family:'Press Start 2P', monospace;
+  font-size:28px; color:#ffe600;
+  text-shadow: 0 0 20px #ffe600;
+  pointer-events:none; opacity:0; z-index:15;
+  transition: opacity 0.2s;
+}
+
+/* Boost overlay */
+#boost-vfx {
+  position:fixed; inset:0; pointer-events:none; z-index:8;
+  opacity:0; transition:opacity 0.3s;
+  background: radial-gradient(ellipse 60% 40% at 50% 110%,
+    rgba(30,198,255,0.12) 0%, transparent 70%);
+}
+
+@media (max-width:600px) {
+  .menu-title { font-size:28px; }
+  .hud-value { font-size:14px; }
+  .hud-block { min-width:64px; padding:6px 10px; }
+}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="hud-block">
+    <div class="hud-label">RINGS</div>
+    <div class="hud-value" id="ringCount">0</div>
+  </div>
+  <div class="hud-block">
+    <div class="hud-label">SCORE</div>
+    <div class="hud-value" id="scoreCount">0</div>
+  </div>
+  <div class="hud-block">
+    <div class="hud-label">LIVES</div>
+    <div class="hud-value" id="livesCount">3</div>
+  </div>
+</div>
+
+<div id="ring-flash">+RING!</div>
+<div id="boost-vfx"></div>
+
+<div id="overlay">
+  <div class="menu-card" id="menuCard">
+    <div class="menu-title">SONIC</div>
+    <div class="menu-sub">⚡ 3D RUNNER ⚡</div>
+    <div class="menu-score" id="menuScore"></div>
+    <button id="startBtn">PRESS START</button>
+    <div class="menu-controls">
+      ← → / A D / SWIPE — CHANGE LANES<br>
+      ↑ / SPACE / W / SWIPE UP — JUMP
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  CANVAS SETUP
+// ═══════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ═══════════════════════════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════════════════════════
+const LANE_COUNT  = 3;
+const HORIZON_Y   = 0.36;   // fraction of screen height
+const TRACK_NEAR  = 0.92;   // fraction of screen height (where player stands)
+const TRACK_WIDTH = 520;    // width at screen bottom
+const SEGMENT_LEN = 80;     // world-space segment length
+const SEGS_VISIBLE = 60;    // how many segments to draw
+const TILE_ROWS   = 22;     // checkerboard tile rows on track
+
+// ═══════════════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════════════
+let gameState = 'menu';
+let score=0, rings=0, lives=3, speed=9, frame=0;
+let ringFlash=0, boostTimer=0;
+let trackOffset = 0;
+
+// ── Sonic ──────────────────────────────────────────────────────────
+const sonic = {
+  lane:1, targetLane:1,
+  x:0, y:0,
+  vy:0, onGround:true,
+  rolling:false, spinAngle:0, jumpCount:0,
+  invincible:0, trail:[]
+};
+
+// ── Objects ────────────────────────────────────────────────────────
+let obstacles=[], ringItems=[], particles=[], boostLines=[];
+
+// ── Background ──────────────────────────────────────────────────────
+// Buildings in the BG (static)
+const BG_BUILDINGS = Array.from({length:24}, (_,i)=>({
+  x: (i/24 + 0.02) % 1,
+  h: 0.05 + Math.abs(Math.sin(i*1.7))*0.14,
+  w: 0.025 + Math.abs(Math.cos(i*2.3))*0.015,
+  lit: Math.random() < 0.5,
+}));
+// Clouds
+const CLOUDS = Array.from({length:6},(_,i)=>({
+  x: i/6, y: 0.06+Math.random()*0.12, r: 28+Math.random()*30,
+  speed: 0.00006 + Math.random()*0.00004
+}));
+// Stars
+const STARS = Array.from({length:60},(_,i)=>({
+  x:(Math.sin(i*317)*0.5+0.5), y:(Math.cos(i*219)*0.5+0.5)*0.9,
+  r:0.5+Math.random()*1, twinkle:Math.random()*Math.PI*2
+}));
+
+// ═══════════════════════════════════════════════════════════════════
+//  PERSPECTIVE HELPERS (Subway-Surfers style projection)
+// ═══════════════════════════════════════════════════════════════════
+function horizonY() { return canvas.height * HORIZON_Y; }
+
+// Project a track-space position (0=far/horizon, 1=near/player) to screen Y
+function projY(t) {
+  const hy = horizonY();
+  const nearY = canvas.height * TRACK_NEAR;
+  return hy + (nearY - hy) * t;
+}
+
+// Project a lane position and depth (t=0 far, t=1 near) to screen X
+function projX(lane, t) {
+  // lane: -1 left, 0 center, 1 right
+  const cx = canvas.width / 2;
+  const nearW = TRACK_WIDTH;
+  const farW  = TRACK_WIDTH * 0.055;
+  const w = farW + (nearW - farW) * t;
+  return cx + lane * (w / 2.8);
+}
+
+// Lane index (0,1,2) to lane value (-1,0,1)
+const LANES = [-1, 0, 1];
+function laneX(laneIdx, t) { return projX(LANES[laneIdx], t); }
+
+// ═══════════════════════════════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════════════════════════════
+const keys = {};
+let touchStart = null;
+let swipeCooldown = 0;
+
+window.addEventListener('keydown', e => {
+  if (keys[e.code]) return;
+  keys[e.code] = true;
+  if (gameState !== 'playing') return;
+  if (e.code==='ArrowLeft'||e.code==='KeyA') moveLane(-1);
+  if (e.code==='ArrowRight'||e.code==='KeyD') moveLane(1);
+  if (e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW') doJump();
+  e.preventDefault();
+},{passive:false});
+window.addEventListener('keyup', e => { keys[e.code]=false; });
+
+canvas.addEventListener('pointerdown', e=>{
+  touchStart = {x:e.clientX, y:e.clientY, t:performance.now()};
+  try { canvas.setPointerCapture(e.pointerId); } catch(_){}
+},{passive:true});
+canvas.addEventListener('pointerup', e=>{
+  if (!touchStart) return;
+  const dx=e.clientX-touchStart.x, dy=e.clientY-touchStart.y;
+  const adx=Math.abs(dx), ady=Math.abs(dy);
+  touchStart=null;
+  if (gameState==='menu') { document.getElementById('startBtn').click(); return; }
+  if (gameState!=='playing') return;
+  if (swipeCooldown>0) return;
+  if (adx>30 && adx>ady) { moveLane(dx<0?-1:1); swipeCooldown=18; }
+  else if (dy<-30 && ady>adx) { doJump(); swipeCooldown=10; }
+},{passive:true});
+canvas.addEventListener('pointercancel',()=>{touchStart=null;},{passive:true});
+
+window.addEventListener('keydown',e=>{
+  if (e.code==='Enter'||e.code==='NumpadEnter'){
+    if (document.getElementById('overlay').style.display!=='none')
+      document.getElementById('startBtn').click();
+  }
+  if (e.code==='Escape' && gameState==='playing'){
+    gameState='menu'; showMenu();
+  }
+});
+
+function moveLane(d) {
+  sonic.targetLane = Math.max(0,Math.min(2,sonic.targetLane+d));
+}
+function doJump() {
+  if (sonic.jumpCount<2) {
+    sonic.vy = -19;
+    sonic.onGround=false;
+    sonic.rolling=true;
+    sonic.jumpCount++;
+    spawnJumpFX();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  GAME LOGIC
+// ═══════════════════════════════════════════════════════════════════
+function startGame() {
+  score=0; rings=0; lives=3; speed=9; frame=0;
+  trackOffset=0; ringFlash=0;
+  obstacles=[]; ringItems=[]; particles=[]; boostLines=[];
+  sonic.lane=1; sonic.targetLane=1; sonic.vy=0;
+  sonic.onGround=true; sonic.rolling=false; sonic.jumpCount=0;
+  sonic.invincible=0; sonic.trail=[];
+  sonic.x = laneX(1,1);
+  sonic.y = canvas.height * TRACK_NEAR - 30;
+  document.getElementById('overlay').style.display='none';
+  gameState='playing';
+  updateHUD();
+}
+
+function showMenu(type) {
+  const ov = document.getElementById('overlay');
+  ov.style.display='flex';
+  const sc = document.getElementById('menuScore');
+  if (type==='gameover') {
+    document.querySelector('.menu-title').textContent='GAME OVER';
+    sc.innerHTML=`RINGS: ${rings}<br>SCORE: ${score}`;
+    document.getElementById('startBtn').textContent='TRY AGAIN';
+  } else if (type==='dead') {
+    document.querySelector('.menu-title').textContent='OUCH!';
+    sc.innerHTML=`LIVES LEFT: ${lives}`;
+    document.getElementById('startBtn').textContent='CONTINUE';
+  } else {
+    document.querySelector('.menu-title').textContent='SONIC';
+    sc.innerHTML='';
+    document.getElementById('startBtn').textContent='PRESS START';
+  }
+}
+
+function die() {
+  gameState='dead'; lives--;
+  spawnHitFX(sonic.x, sonic.y);
+  updateHUD();
+  if (lives<=0) setTimeout(()=>showMenu('gameover'),1600);
+  else setTimeout(()=>showMenu('dead'),1000);
+}
+function continueGame() {
+  obstacles=[]; ringItems=[];
+  sonic.lane=1; sonic.targetLane=1;
+  sonic.vy=0; sonic.onGround=true;
+  sonic.rolling=false; sonic.jumpCount=0;
+  sonic.invincible=90;
+  document.getElementById('overlay').style.display='none';
+  gameState='playing';
+}
+
+function updateHUD() {
+  document.getElementById('ringCount').textContent=rings;
+  document.getElementById('scoreCount').textContent=score;
+  document.getElementById('livesCount').textContent=lives;
+}
+
+// ── Spawning ────────────────────────────────────────────────────────
+function spawnObstacle() {
+  const lane = Math.floor(Math.random()*3);
+  const type = Math.random()<0.6 ? 'badnik':'spike';
+  obstacles.push({lane, z:0, type, hit:false, anim:0});
+}
+function spawnRing() {
+  const lane = Math.floor(Math.random()*3);
+  const inAir = Math.random()<0.3;
+  ringItems.push({lane, z:0, anim:0, collected:false, air:inAir});
+}
+
+// ── Particles ───────────────────────────────────────────────────────
+function spawnJumpFX() {
+  for(let i=0;i<14;i++){
+    const a=Math.random()*Math.PI*2;
+    particles.push({x:sonic.x,y:sonic.y,
+      vx:Math.cos(a)*5, vy:Math.sin(a)*5-3,
+      life:1, color:'#1ec6ff', r:5});
+  }
+  // Boost lines
+  for(let i=0;i<6;i++){
+    boostLines.push({x:sonic.x + (Math.random()-0.5)*60,
+      y:sonic.y - Math.random()*80,
+      life:1, vy:-3});
+  }
+}
+function spawnRingFX(x,y) {
+  for(let i=0;i<10;i++){
+    const a=i/10*Math.PI*2;
+    particles.push({x,y,vx:Math.cos(a)*6,vy:Math.sin(a)*5-3,
+      life:1, color:'#ffe600', r:6});
+  }
+}
+function spawnHitFX(x,y) {
+  for(let i=0;i<20;i++){
+    const a=Math.random()*Math.PI*2;
+    particles.push({x,y,vx:Math.cos(a)*8,vy:Math.sin(a)*7-4,
+      life:1, color:i%2?'#ff4400':'#ff8800', r:4+Math.random()*6});
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  UPDATE
+// ═══════════════════════════════════════════════════════════════════
+function update() {
+  if (gameState!=='playing') return;
+  frame++;
+  score++;
+  speed = 9 + Math.floor(score/600)*0.4;
+  if (swipeCooldown>0) swipeCooldown--;
+
+  // Track scroll
+  trackOffset = (trackOffset + speed * 0.7) % (SEGMENT_LEN);
+
+  // Spawn
+  const spawnInterval = Math.max(48-Math.floor(score/500), 22);
+  if (frame % spawnInterval === 0) spawnObstacle();
+  if (frame % 35 === 0) spawnRing();
+
+  // Sonic lane lerp
+  const tx = laneX(sonic.targetLane,1);
+  sonic.x += (tx - sonic.x) * 0.17;
+  sonic.lane = sonic.targetLane;
+
+  // Gravity
+  const groundY = canvas.height * TRACK_NEAR - 30;
+  sonic.vy += 1.15;
+  sonic.y += sonic.vy;
+  if (sonic.y >= groundY) {
+    sonic.y=groundY; sonic.vy=0;
+    sonic.onGround=true; sonic.rolling=false; sonic.jumpCount=0;
+  } else {
+    sonic.onGround=false;
+  }
+
+  if (sonic.rolling||!sonic.onGround) sonic.spinAngle+=0.48;
+  else sonic.spinAngle=0;
+
+  // Trail
+  sonic.trail.push({x:sonic.x, y:sonic.y, t:1});
+  if (sonic.trail.length>12) sonic.trail.shift();
+  sonic.trail.forEach(t=>t.t-=0.085);
+
+  if (sonic.invincible>0) sonic.invincible--;
+
+  // Move objects (z goes 0→1)
+  const dz = speed * 0.0038;
+  obstacles.forEach(o=>{o.z+=dz; o.anim+=0.09;});
+  ringItems.forEach(r=>{r.z+=dz; r.anim+=0.12;});
+
+  // Collision: obstacles
+  obstacles.forEach(o=>{
+    if(o.hit||o.z<0.87) return;
+    if(o.lane===sonic.targetLane && sonic.onGround && sonic.invincible<=0){
+      o.hit=true;
+      if(rings>0){
+        rings=Math.max(0,rings-Math.min(rings,20));
+        sonic.invincible=90;
+        spawnHitFX(sonic.x,sonic.y);
+      } else { die(); }
+      updateHUD();
+    }
+  });
+
+  // Collision: rings
+  ringItems.forEach(r=>{
+    if(r.collected||r.z<0.86) return;
+    const inAirOk = r.air ? !sonic.onGround : sonic.onGround;
+    if(r.lane===sonic.targetLane && (sonic.onGround || !r.air || r.z>0.91)){
+      r.collected=true;
+      rings++; score+=50;
+      spawnRingFX(laneX(r.lane,r.z), projY(r.z)-12);
+      ringFlash=22;
+      updateHUD();
+    }
+  });
+
+  // Cleanup
+  obstacles = obstacles.filter(o=>o.z<1.04&&!o.hit);
+  ringItems  = ringItems.filter(r=>r.z<1.04&&!r.collected);
+
+  // Particles
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.32;p.life-=0.038;p.r*=0.95;});
+  particles=particles.filter(p=>p.life>0);
+  boostLines.forEach(l=>{l.y+=l.vy;l.life-=0.08;});
+  boostLines=boostLines.filter(l=>l.life>0);
+
+  // Clouds drift
+  CLOUDS.forEach(c=>{ c.x=(c.x+c.speed)%1; });
+
+  // Ring flash
+  if(ringFlash>0) ringFlash--;
+  document.getElementById('ring-flash').style.opacity = ringFlash>0 ? (ringFlash/22)+'':'0';
+  document.getElementById('boost-vfx').style.opacity = Math.min(1,(speed-9)/8*0.6)+'';
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  DRAW
+// ═══════════════════════════════════════════════════════════════════
+function draw() {
+  const W=canvas.width, H=canvas.height;
+  const hy=horizonY();
+  ctx.clearRect(0,0,W,H);
+
+  drawSky(W,H,hy);
+  drawGround(W,H,hy);
+  drawTrack(W,H,hy);
+  drawRingItems();
+  drawObstacles();
+  drawParticles();
+  drawSonicTrail();
+
+  if(gameState!=='dead' && (sonic.invincible<=0 || Math.floor(sonic.invincible/4)%2===0)){
+    drawSonicChar();
+  }
+
+  // Vignette
+  const vig = ctx.createRadialGradient(W/2,H*0.75,0,W/2,H*0.75,W*0.75);
+  vig.addColorStop(0,'transparent');
+  vig.addColorStop(1,'rgba(0,0,10,0.55)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,W,H);
+
+  // Ground glow
+  if (speed>12) {
+    ctx.save(); ctx.globalAlpha=(speed-12)/12*0.22;
+    const gg = ctx.createRadialGradient(W/2,H*0.9,0,W/2,H*0.9,W*0.65);
+    gg.addColorStop(0,'#1ec6ff'); gg.addColorStop(1,'transparent');
+    ctx.fillStyle=gg; ctx.fillRect(0,0,W,H); ctx.restore();
+  }
+}
+
+// ── Sky & background ─────────────────────────────────────────────
+function drawSky(W,H,hy) {
+  // Sky gradient
+  const sky = ctx.createLinearGradient(0,0,0,hy);
+  sky.addColorStop(0,'#000818');
+  sky.addColorStop(0.4,'#001540');
+  sky.addColorStop(1,'#0d3b8c');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,hy+2);
+
+  // Stars
+  STARS.forEach((s,i)=>{
+    const tw = 0.5+0.5*Math.sin(frame*0.03+s.twinkle);
+    ctx.save();
+    ctx.globalAlpha=0.3+tw*0.5;
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(s.x*W, s.y*hy*0.85, s.r*tw, 0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+
+  // Sun/moon
+  const sunX=W*0.5, sunY=hy*0.28;
+  ctx.save();
+  // Glow rings
+  for(let i=3;i>0;i--){
+    ctx.beginPath(); ctx.arc(sunX,sunY,46+i*18,0,Math.PI*2);
+    ctx.fillStyle=`rgba(255,180,0,${0.03/i})`;
+    ctx.fill();
+  }
+  const sunG = ctx.createRadialGradient(sunX,sunY,6,sunX,sunY,46);
+  sunG.addColorStop(0,'#fff8cc'); sunG.addColorStop(0.4,'#ffe600'); sunG.addColorStop(0.8,'#ff8800'); sunG.addColorStop(1,'transparent');
+  ctx.beginPath(); ctx.arc(sunX,sunY,46,0,Math.PI*2);
+  ctx.fillStyle=sunG; ctx.fill(); ctx.restore();
+
+  // Clouds
+  CLOUDS.forEach(c=>{
+    ctx.save(); ctx.globalAlpha=0.18;
+    ctx.fillStyle='#aad4ff';
+    const cx=c.x*W, cy=c.y*hy;
+    for(let i=0;i<3;i++){
+      ctx.beginPath();
+      ctx.arc(cx+i*c.r*0.55, cy+(i===1?-c.r*0.3:0), c.r*(i===1?1:0.7),0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  // City skyline silhouette
+  ctx.save();
+  ctx.fillStyle='rgba(0,3,18,0.95)';
+  BG_BUILDINGS.forEach(b=>{
+    const bx=b.x*W, bw=b.w*W, bh=b.h*hy;
+    ctx.fillRect(bx-bw/2, hy-bh, bw, bh);
+    // Windows
+    if(b.lit){
+      ctx.fillStyle='rgba(255,220,80,0.4)';
+      for(let wx=3;wx<bw-3;wx+=6){
+        for(let wy=4;wy<bh-4;wy+=7){
+          if(Math.random()<0.4) ctx.fillRect(bx-bw/2+wx,hy-bh+wy,3,4);
+        }
+      }
+      ctx.fillStyle='rgba(0,3,18,0.95)';
+    }
+  });
+  ctx.restore();
+}
+
+// ── Ground sides ─────────────────────────────────────────────────
+function drawGround(W,H,hy) {
+  // Left grass
+  const nearL = projX(-1,1)-TRACK_WIDTH*0.185;
+  const farL  = projX(-1,0)-TRACK_WIDTH*0.01;
+  // Right grass
+  const nearR = projX(1,1)+TRACK_WIDTH*0.185;
+  const farR  = projX(1,0)+TRACK_WIDTH*0.01;
+  const nearY = projY(1), farY=projY(0);
+
+  // Ground fill
+  const gnd = ctx.createLinearGradient(0,hy,0,H);
+  gnd.addColorStop(0,'#0a4a1a'); gnd.addColorStop(1,'#031008');
+  ctx.fillStyle=gnd; ctx.fillRect(0,hy,W,H-hy);
+
+  // Draw alternating grass strips (perspective-correct)
+  const STRIPS=12;
+  for(let i=0;i<STRIPS;i++){
+    const t0=i/STRIPS, t1=(i+1)/STRIPS;
+    const y0=projY(t0), y1=projY(t1);
+    const l0=projX(-1,t0)-lerp(TRACK_WIDTH*0.01,TRACK_WIDTH*0.185,t0);
+    const l1=projX(-1,t1)-lerp(TRACK_WIDTH*0.01,TRACK_WIDTH*0.185,t1);
+    const r0=projX(1,t0)+lerp(TRACK_WIDTH*0.01,TRACK_WIDTH*0.185,t0);
+    const r1=projX(1,t1)+lerp(TRACK_WIDTH*0.01,TRACK_WIDTH*0.185,t1);
+
+    const col = i%2===0 ? '#0d5c20' : '#0a4818';
+    ctx.fillStyle=col;
+    // left strip
+    ctx.beginPath(); ctx.moveTo(0,y0); ctx.lineTo(l0,y0); ctx.lineTo(l1,y1); ctx.lineTo(0,y1); ctx.closePath(); ctx.fill();
+    // right strip
+    ctx.beginPath(); ctx.moveTo(W,y0); ctx.lineTo(r0,y0); ctx.lineTo(r1,y1); ctx.lineTo(W,y1); ctx.closePath(); ctx.fill();
+  }
+
+  // Roadside barriers / rails
+  ctx.save();
+  for(let side of[-1,1]){
+    const x0=projX(side,1)+side*TRACK_WIDTH*0.195;
+    const x1=projX(side,0)+side*TRACK_WIDTH*0.01;
+    // rail shadow
+    ctx.strokeStyle='rgba(0,0,0,0.5)'; ctx.lineWidth=8;
+    ctx.beginPath(); ctx.moveTo(x0+2,projY(1)); ctx.lineTo(x1+2,projY(0)); ctx.stroke();
+    // rail body
+    ctx.strokeStyle='#888'; ctx.lineWidth=5;
+    ctx.beginPath(); ctx.moveTo(x0,projY(1)); ctx.lineTo(x1,projY(0)); ctx.stroke();
+    // rail highlight
+    ctx.strokeStyle='#ccc'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(x0-1,projY(1)); ctx.lineTo(x1-1,projY(0)); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── Track (Subway-Surfers-style checker road) ─────────────────────
+function drawTrack(W,H,hy) {
+  const nearY = projY(1), farY=projY(0);
+  // Far edge corners
+  const farL = projX(-1,0)-TRACK_WIDTH*0.01;
+  const farR = projX(1,0) +TRACK_WIDTH*0.01;
+  const nearL= projX(-1,1)-TRACK_WIDTH*0.19;
+  const nearR= projX(1,1) +TRACK_WIDTH*0.19;
+
+  // Base track fill
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(nearL,nearY); ctx.lineTo(nearR,nearY);
+  ctx.lineTo(farR,farY);   ctx.lineTo(farL,farY);
+  ctx.closePath();
+  const trkG = ctx.createLinearGradient(0,farY,0,nearY);
+  trkG.addColorStop(0,'#1a2e6e'); trkG.addColorStop(1,'#2a4aaa');
+  ctx.fillStyle=trkG; ctx.fill();
+  ctx.restore();
+
+  // ── Checkerboard tiles (subway-surfers surface) ───────────────────
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(nearL,nearY); ctx.lineTo(nearR,nearY);
+  ctx.lineTo(farR,farY);   ctx.lineTo(farL,farY); ctx.closePath();
+  ctx.clip();
+
+  // Animated scroll offset
+  const tileScroll = (trackOffset / SEGMENT_LEN);
+
+  for(let row=0;row<TILE_ROWS+2;row++){
+    const t0 = ((row-tileScroll)/TILE_ROWS) % 1;
+    const t1 = ((row+1-tileScroll)/TILE_ROWS) % 1;
+    if(t0<0||t1<0) continue;
+
+    const y0 = projY(Math.min(1,Math.max(0,t0)));
+    const y1 = projY(Math.min(1,Math.max(0,t1)));
+
+    // 3 columns (lanes)
+    for(let col=0;col<3;col++){
+      const lv0 = LANES[col]-0.5/2.8, lv1 = LANES[col]+0.5/2.8;
+      const x0L = projX(lv0-0.33, Math.min(1,t0));
+      const x1L = projX(lv0-0.33, Math.min(1,t1));
+      const x0R = projX(lv1+0.33, Math.min(1,t0));
+      const x1R = projX(lv1+0.33, Math.min(1,t1));
+
+      const dark = (row+col)%2===0;
+      const baseLum = dark ? 22 : 36;
+      const depthFade = t0*0.7;
+
+      ctx.fillStyle=`hsl(225,60%,${baseLum+depthFade*10}%)`;
+      ctx.beginPath();
+      ctx.moveTo(x0L,y0); ctx.lineTo(x0R,y0);
+      ctx.lineTo(x1R,y1); ctx.lineTo(x1L,y1);
+      ctx.closePath(); ctx.fill();
+
+      // Specular highlight on near tiles
+      if(t0>0.6){
+        ctx.fillStyle=`rgba(255,255,255,${(t0-0.6)*0.08})`;
+        ctx.beginPath();
+        ctx.moveTo(x0L,y0); ctx.lineTo(x0R,y0);
+        ctx.lineTo(x1R,y1); ctx.lineTo(x1L,y1);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
+  // ── Lane dividers ──────────────────────────────────────────────────
+  for(let l=0;l<4;l++){
+    const lv = -1 + l*2/3*1.5 - 0.5;
+    const x0 = projX(lv*(2/3), 1);
+    const x1 = projX(lv*(2/3), 0);
+    // Dashed center lines
+    if(l>0&&l<3){
+      ctx.save();
+      ctx.strokeStyle='rgba(255,255,255,0.18)';
+      ctx.lineWidth=2;
+      ctx.setLineDash([20,28]);
+      ctx.lineDashOffset = -(trackOffset*2.5)%48;
+      ctx.beginPath(); ctx.moveTo(x0,nearY); ctx.lineTo(x1,farY); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // ── Track edges glow ───────────────────────────────────────────────
+  ctx.save();
+  ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=22;
+  ctx.strokeStyle='#1ec6ff'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(nearL,nearY); ctx.lineTo(farL,farY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(nearR,nearY); ctx.lineTo(farR,farY); ctx.stroke();
+  ctx.restore();
+
+  // ── Horizon glow ───────────────────────────────────────────────────
+  const hrGrad = ctx.createLinearGradient(0,farY-10,0,farY+20);
+  hrGrad.addColorStop(0,'rgba(30,198,255,0.18)');
+  hrGrad.addColorStop(1,'transparent');
+  ctx.fillStyle=hrGrad;
+  ctx.beginPath(); ctx.moveTo(farL,farY); ctx.lineTo(farR,farY); ctx.lineTo(farR,farY+20); ctx.lineTo(farL,farY+20); ctx.closePath();
+  ctx.fill();
+}
+
+// ── Rings ──────────────────────────────────────────────────────────
+function drawRingItems() {
+  ringItems.forEach(r=>{
+    if(r.collected) return;
+    const t = r.z;
+    const rx = laneX(r.lane, t);
+    const ry = projY(t);
+    const sc = Math.max(0.05, 1-t*0.75);
+    const size = 28*sc;
+    // float in air
+    const airOffset = r.air ? -40*sc : 0;
+
+    ctx.save();
+    ctx.translate(rx, ry + airOffset);
+    // Perspective squish (coin rotation effect)
+    const squish = Math.abs(Math.cos(r.anim));
+    ctx.scale(squish*0.7+0.3, 1);
+    ctx.scale(sc*1.1, sc*1.1);
+
+    // Shadow on ground
+    if(!r.air){
+      ctx.save(); ctx.globalAlpha=0.3*sc;
+      ctx.fillStyle='#000';
+      ctx.beginPath(); ctx.ellipse(0, 24, size*0.7, size*0.2, 0, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Ring body
+    ctx.beginPath(); ctx.arc(0,0,size,0,Math.PI*2);
+    const rg=ctx.createRadialGradient(-size*0.3,-size*0.3,size*0.1,0,0,size);
+    rg.addColorStop(0,'#fff8cc'); rg.addColorStop(0.3,'#ffe600'); rg.addColorStop(0.7,'#cc8800'); rg.addColorStop(1,'#884400');
+    ctx.fillStyle=rg;
+    ctx.shadowColor='#ffe600'; ctx.shadowBlur=16*sc;
+    ctx.fill();
+
+    // Ring hole
+    ctx.beginPath(); ctx.arc(0,0,size*0.55,0,Math.PI*2);
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.shadowBlur=0; ctx.fill();
+
+    // Shine
+    ctx.beginPath(); ctx.arc(-size*0.25,-size*0.3,size*0.18,0,Math.PI*2);
+    ctx.fillStyle='rgba(255,255,200,0.6)'; ctx.fill();
+
+    ctx.restore();
+  });
+}
+
+// ── Obstacles ──────────────────────────────────────────────────────
+function drawObstacles() {
+  obstacles.forEach(o=>{
+    if(o.hit) return;
+    const t=o.z;
+    const ox=laneX(o.lane, t);
+    const oy=projY(t);
+    const sc=Math.max(0.05, 1-t*0.8);
+    ctx.save(); ctx.translate(ox,oy); ctx.scale(sc,sc);
+    // Shadow
+    ctx.save(); ctx.globalAlpha=0.4*sc;
+    ctx.fillStyle='#000';
+    ctx.beginPath(); ctx.ellipse(0,8,30,10,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+    if(o.type==='badnik') drawBadnik(ctx,o.anim);
+    else drawSpike(ctx,o.anim);
+    ctx.restore();
+  });
+}
+
+// ── Particles ──────────────────────────────────────────────────────
+function drawParticles() {
+  particles.forEach(p=>{
+    ctx.save(); ctx.globalAlpha=Math.max(0,p.life);
+    ctx.fillStyle=p.color;
+    ctx.shadowColor=p.color; ctx.shadowBlur=10;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+  // Boost speed lines
+  boostLines.forEach(l=>{
+    ctx.save(); ctx.globalAlpha=l.life*0.7;
+    ctx.strokeStyle='#1ec6ff'; ctx.lineWidth=1.5;
+    ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=6;
+    ctx.beginPath(); ctx.moveTo(l.x,l.y); ctx.lineTo(l.x,l.y+22); ctx.stroke();
+    ctx.restore();
+  });
+}
+
+// ── Sonic trail ────────────────────────────────────────────────────
+function drawSonicTrail() {
+  sonic.trail.forEach(t=>{
+    if(t.t<=0) return;
+    ctx.save(); ctx.globalAlpha=t.t*0.35;
+    const tr=ctx.createRadialGradient(t.x,t.y,2,t.x,t.y,26*t.t);
+    tr.addColorStop(0,'#1ec6ff'); tr.addColorStop(1,'transparent');
+    ctx.fillStyle=tr;
+    ctx.beginPath(); ctx.arc(t.x,t.y,26*t.t,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  SONIC CHARACTER
+// ═══════════════════════════════════════════════════════════════════
+function drawSonicChar() {
+  const x=sonic.x, y=sonic.y;
+  ctx.save(); ctx.translate(x,y); ctx.scale(1.15,1.15);
+
+  if(sonic.rolling) {
+    drawSonicBall(sonic.spinAngle);
+  } else {
+    drawSonicRun();
+  }
+  ctx.restore();
+}
+
+function drawSonicBall(spin) {
+  ctx.save(); ctx.rotate(spin);
+  // Outer glow
+  ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=22;
+  // Body
+  ctx.beginPath(); ctx.arc(0,-18,24,0,Math.PI*2);
+  const bg=ctx.createRadialGradient(-7,-24,4,0,-18,24);
+  bg.addColorStop(0,'#44aaff'); bg.addColorStop(0.6,'#1155cc'); bg.addColorStop(1,'#002266');
+  ctx.fillStyle=bg; ctx.fill();
+  // Shine
+  ctx.beginPath(); ctx.arc(-8,-26,8,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.shadowBlur=0; ctx.fill();
+  // Spines
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2;
+    ctx.save(); ctx.rotate(a);
+    ctx.beginPath(); ctx.moveTo(0,-38); ctx.lineTo(-6,-27); ctx.lineTo(6,-27);
+    ctx.fillStyle='#0033bb'; ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawSonicRun() {
+  const bounce = sonic.onGround ? Math.sin(frame*0.35)*3 : 0;
+  const legSwing = sonic.onGround ? Math.sin(frame*0.35) : 0;
+
+  // Ground shadow
+  ctx.save(); ctx.globalAlpha=0.35;
+  ctx.fillStyle='#000';
+  ctx.beginPath(); ctx.ellipse(0,4,20,7,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // ── Legs ────────────────────────────────────────────────────────
+  ctx.save(); ctx.translate(0, bounce);
+
+  // Left leg
+  ctx.save(); ctx.rotate(legSwing*0.5);
+  ctx.fillStyle='#cc2200';
+  roundRect(ctx,-11,0,9,20,3); ctx.fill();
+  // Left shoe
+  const shoeG1=ctx.createRadialGradient(-10,20,1,-8,19,10);
+  shoeG1.addColorStop(0,'#ff3311'); shoeG1.addColorStop(1,'#991100');
+  ctx.fillStyle=shoeG1;
+  ctx.beginPath(); ctx.ellipse(-8,20,12,7,0,0,Math.PI*2); ctx.fill();
+  // White stripe
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(-8,20,8,2.5,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Right leg
+  ctx.save(); ctx.rotate(-legSwing*0.5);
+  ctx.fillStyle='#cc2200';
+  roundRect(ctx,2,0,9,20,3); ctx.fill();
+  const shoeG2=ctx.createRadialGradient(8,20,1,8,19,10);
+  shoeG2.addColorStop(0,'#ff3311'); shoeG2.addColorStop(1,'#991100');
+  ctx.fillStyle=shoeG2;
+  ctx.beginPath(); ctx.ellipse(8,20,12,7,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(8,20,8,2.5,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+
+  // ── Body ───────────────────────────────────────────────────────
+  ctx.save(); ctx.translate(0,-10+bounce);
+
+  // Torso
+  ctx.beginPath(); ctx.ellipse(0,-14,18,22,0,0,Math.PI*2);
+  const bodyG=ctx.createRadialGradient(-5,-20,3,0,-14,20);
+  bodyG.addColorStop(0,'#44aaff'); bodyG.addColorStop(0.5,'#1166dd'); bodyG.addColorStop(1,'#0033aa');
+  ctx.fillStyle=bodyG; ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=12; ctx.fill();
+
+  // Belly
+  ctx.beginPath(); ctx.ellipse(1,-8,11,14,0.1,0,Math.PI*2);
+  ctx.fillStyle='#ffeecc'; ctx.shadowBlur=0; ctx.fill();
+
+  // ── Arms ──────────────────────────────────────────────────────
+  ctx.save(); ctx.rotate(-legSwing*0.28-0.25);
+  ctx.fillStyle='#1166dd'; ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=8;
+  roundRect(ctx,-28,-22,11,18,5); ctx.fill();
+  // Glove
+  ctx.beginPath(); ctx.arc(-24,-5,8,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+  ctx.restore();
+
+  ctx.save(); ctx.rotate(legSwing*0.28+0.25);
+  ctx.fillStyle='#1166dd';
+  roundRect(ctx,17,-22,11,18,5); ctx.fill();
+  ctx.beginPath(); ctx.arc(22,-5,8,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+  ctx.restore();
+
+  // ── Head ───────────────────────────────────────────────────────
+  ctx.save(); ctx.translate(0,-38);
+
+  // Head circle
+  ctx.beginPath(); ctx.arc(0,0,21,0,Math.PI*2);
+  const hg=ctx.createRadialGradient(-5,-6,2,0,0,21);
+  hg.addColorStop(0,'#44aaff'); hg.addColorStop(1,'#003399');
+  ctx.fillStyle=hg; ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=10; ctx.fill();
+
+  // Face / cream
+  ctx.beginPath(); ctx.ellipse(4,5,14,12,0.2,0,Math.PI*2);
+  ctx.fillStyle='#ffeecc'; ctx.shadowBlur=0; ctx.fill();
+
+  // Eye white
+  ctx.beginPath(); ctx.ellipse(-4,-3,7,8,-0.25,0,Math.PI*2);
+  ctx.fillStyle='#222'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-2,-4,3,4,0,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+  // Iris
+  ctx.beginPath(); ctx.arc(-3,-3,3,0,Math.PI*2);
+  ctx.fillStyle='#0055bb'; ctx.fill();
+  // Pupil
+  ctx.beginPath(); ctx.arc(-2.5,-3.5,1.5,0,Math.PI*2);
+  ctx.fillStyle='#000'; ctx.fill();
+  // Shine
+  ctx.beginPath(); ctx.arc(-1.5,-4.5,1,0,Math.PI*2);
+  ctx.fillStyle='#fff'; ctx.fill();
+
+  // Nose
+  ctx.beginPath(); ctx.arc(10,2,3,0,Math.PI*2);
+  ctx.fillStyle='#222'; ctx.fill();
+
+  // Mouth
+  ctx.strokeStyle='#661100'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(8,8,6,0.1,Math.PI-0.1); ctx.stroke();
+
+  // Ear
+  ctx.fillStyle='#1155cc';
+  ctx.beginPath(); ctx.moveTo(-17,-11); ctx.lineTo(-9,-24); ctx.lineTo(-4,-11); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#cc3366';
+  ctx.beginPath(); ctx.moveTo(-14,-13); ctx.lineTo(-9,-22); ctx.lineTo(-6,-13); ctx.closePath(); ctx.fill();
+
+  // Spines
+  const spineAngles=[-2.1,-2.5,-2.9,-3.3];
+  spineAngles.forEach((a,i)=>{
+    ctx.save(); ctx.rotate(a);
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-14,-i*4-9); ctx.lineTo(-5,0);
+    ctx.fillStyle='#002288'; ctx.shadowColor='#1ec6ff'; ctx.shadowBlur=4; ctx.fill();
+    ctx.restore();
+  });
+
+  ctx.restore(); // head
+  ctx.restore(); // body
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath(); c.roundRect(x,y,w,h,r);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  BADNIK
+// ═══════════════════════════════════════════════════════════════════
+function drawBadnik(ctx, anim) {
+  ctx.save(); ctx.translate(0,-36);
+
+  // Body
+  ctx.beginPath(); ctx.ellipse(0,0,26,21,0,0,Math.PI*2);
+  const bg=ctx.createRadialGradient(-6,-6,3,0,0,26);
+  bg.addColorStop(0,'#ff8833'); bg.addColorStop(0.5,'#dd4400'); bg.addColorStop(1,'#771100');
+  ctx.fillStyle=bg; ctx.shadowColor='#ff5500'; ctx.shadowBlur=18; ctx.fill();
+  ctx.strokeStyle='#ff6600'; ctx.lineWidth=2; ctx.stroke();
+
+  // Rivets
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    ctx.beginPath(); ctx.arc(Math.cos(a)*20, Math.sin(a)*16, 3, 0, Math.PI*2);
+    ctx.fillStyle='#ffaa55'; ctx.fill();
+  }
+
+  // Eye visor
+  ctx.beginPath(); ctx.ellipse(6,-3,10,7,0,0,Math.PI*2);
+  ctx.fillStyle='#ffee00'; ctx.shadowColor='#ffee00'; ctx.shadowBlur=10; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(6,-3,7,5,0,0,Math.PI*2);
+  ctx.fillStyle='#ff2200'; ctx.fill();
+  ctx.beginPath(); ctx.arc(6,-3,3,0,Math.PI*2);
+  ctx.fillStyle='#111'; ctx.shadowBlur=0; ctx.fill();
+  // Shine
+  ctx.beginPath(); ctx.arc(4,-5,2,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.5)'; ctx.fill();
+
+  // Legs
+  const la=Math.sin(anim)*0.5;
+  ctx.save(); ctx.rotate(la);
+  ctx.fillStyle='#444'; roundRect(ctx,-10,14,10,18,4); ctx.fill();
+  ctx.fillStyle='#777'; ctx.beginPath(); ctx.ellipse(-8,34,12,6,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.rotate(-la);
+  ctx.fillStyle='#444'; roundRect(ctx,0,14,10,18,4); ctx.fill();
+  ctx.fillStyle='#777'; ctx.beginPath(); ctx.ellipse(7,34,12,6,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // Arms
+  ctx.fillStyle='#555';
+  roundRect(ctx,-38,-6,14,9,4); ctx.fill();
+  roundRect(ctx,24,-6,14,9,4); ctx.fill();
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  SPIKE
+// ═══════════════════════════════════════════════════════════════════
+function drawSpike(ctx, anim) {
+  ctx.save(); ctx.translate(0,-30);
+
+  // Base plate
+  ctx.beginPath(); ctx.ellipse(0,10,26,8,0,0,Math.PI*2);
+  const pg=ctx.createLinearGradient(0,-4,0,10);
+  pg.addColorStop(0,'#888'); pg.addColorStop(1,'#444');
+  ctx.fillStyle=pg; ctx.fill();
+
+  // Spikes
+  const n=5, R=26, ir=11;
+  ctx.beginPath();
+  for(let i=0;i<n;i++){
+    const a=i*Math.PI*2/n - Math.PI/2 + Math.sin(anim)*0.08;
+    const a2=(i+0.5)*Math.PI*2/n - Math.PI/2 + Math.sin(anim)*0.08;
+    ctx.lineTo(Math.cos(a)*R, Math.sin(a)*R);
+    ctx.lineTo(Math.cos(a2)*ir, Math.sin(a2)*ir);
+  }
+  ctx.closePath();
+  const sg=ctx.createLinearGradient(0,-R,0,R);
+  sg.addColorStop(0,'#eee'); sg.addColorStop(0.4,'#bbb'); sg.addColorStop(1,'#555');
+  ctx.fillStyle=sg; ctx.shadowColor='rgba(255,255,255,0.4)'; ctx.shadowBlur=10; ctx.fill();
+  ctx.strokeStyle='#888'; ctx.lineWidth=1.5; ctx.stroke();
+
+  // Highlight tips
+  for(let i=0;i<n;i++){
+    const a=i*Math.PI*2/n - Math.PI/2;
+    ctx.beginPath(); ctx.arc(Math.cos(a)*R, Math.sin(a)*R, 3, 0, Math.PI*2);
+    ctx.fillStyle='rgba(255,255,255,0.5)'; ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+// ═══════════════════════════════════════════════════════════════════
+//  GAME LOOP
+// ═══════════════════════════════════════════════════════════════════
+function loop() {
+  update(); draw();
+  requestAnimationFrame(loop);
+}
+
+// ── Boot ─────────────────────────────────────────────────────────
+sonic.x = canvas.width/2;
+sonic.y = canvas.height * TRACK_NEAR - 30;
+
+document.getElementById('startBtn').onclick = () => {
+  if (gameState==='dead') continueGame();
+  else startGame();
+};
+
+window.addEventListener('keydown', e=>{
+  if ((e.code==='Enter'||e.code==='NumpadEnter') && document.getElementById('overlay').style.display!=='none')
+    document.getElementById('startBtn').click();
+  if (e.code==='Escape' && gameState==='playing'){ gameState='menu'; showMenu(); }
+});
+
+loop();
+</script>
+</body>
+</html>
